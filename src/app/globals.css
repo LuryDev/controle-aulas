@@ -1,0 +1,43 @@
+@import 'tailwindcss';
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+@utility btn-base {
+  @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60;
+}
+@utility btn {
+  @apply btn-base bg-teal-700 text-white hover:bg-teal-800;
+}
+@utility btn-secundario {
+  @apply btn-base border border-slate-300 bg-white text-slate-700 hover:bg-slate-100;
+}
+@utility btn-perigo {
+  @apply btn-base border border-red-300 bg-white text-red-700 hover:bg-red-50;
+}
+@utility btn-pequeno {
+  @apply min-h-9 px-3 py-1.5;
+}
+@utility input {
+  @apply min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm;
+}
+@utility card {
+  @apply rounded-xl border border-slate-200 bg-white p-4;
+}
+@utility link {
+  @apply font-medium text-teal-700 underline underline-offset-2 hover:text-teal-900;
+}
+@utility progresso {
+  @apply mt-1 block h-2 w-full overflow-hidden rounded-full border-0 bg-slate-200;
+  appearance: none;
+  &::-webkit-progress-bar {
+    @apply bg-slate-200;
+  }
+  &::-webkit-progress-value {
+    @apply bg-teal-600;
+  }
+  &::-moz-progress-bar {
+    @apply bg-teal-600;
+  }
+}
