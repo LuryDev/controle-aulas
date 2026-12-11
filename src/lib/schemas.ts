@@ -36,7 +36,8 @@ const dadosDoAluno = {
 /** Curso do aluno: preço combinado, parcelas, início e número de aulas. */
 const dadosDoVinculo = {
   curso_id: idOpcional,
-  data_inicio: data('a data de início'),
+  // sem data, o curso fica cadastrado e as parcelas só são geradas quando a data for definida
+  data_inicio: z.union([z.literal('').transform(() => null), data('a data de início')]).default(null),
   valor_total: dinheiro,
   num_parcelas: inteiro('O número de parcelas deve ficar entre 1 e 60.', 1, 60),
   total_aulas: totalAulas,
@@ -54,6 +55,7 @@ export const statusAlunoSchema = z.object({ id, status: z.enum(['ativo', 'encerr
 export const idSchema = z.object({ id })
 
 export const vinculoSchema = z.object({ aluno_id: id, ...dadosDoVinculo })
+export const inicioDoVinculoSchema = z.object({ id, data_inicio: data('a data de início') })
 export const editarVinculoSchema = z.object({ id, total_aulas: totalAulas })
 
 // ---------------------------------------------------------------- Cursos e plano de aulas

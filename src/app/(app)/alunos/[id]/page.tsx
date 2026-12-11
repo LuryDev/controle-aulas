@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { CamposVinculo, type CursoOpcao } from '@/components/CamposVinculo'
 import { Campo, Expansivel, Progresso, Selo, SeloCurso } from '@/components/ui'
 import { Formulario } from '@/components/Formulario'
-import { adicionarVinculo, alterarStatusAluno, editarVinculo, excluirAluno, removerVinculo } from '@/lib/acoes'
+import { adicionarVinculo, alterarStatusAluno, definirInicioDoVinculo, editarVinculo, excluirAluno, removerVinculo } from '@/lib/acoes'
 import { formatarData, formatarHoras, hoje, moeda } from '@/lib/regras'
 import { criarCliente, exigir } from '@/lib/supabase/server'
 import { AbaAulas } from './AbaAulas'
@@ -44,11 +44,23 @@ async function Cabecalho({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-2">
               <SeloCurso curso={v.cursos} />
               <span className="text-sm text-slate-600">
-                {moeda(v.valor_total)} em {v.num_parcelas}× · desde {formatarData(v.data_inicio)}
+                {moeda(v.valor_total)} em {v.num_parcelas}×
+                {v.data_inicio ? ` · desde ${formatarData(v.data_inicio)}` : ' · sem data de início (parcelas ainda não geradas)'}
               </span>
             </div>
             <Progresso dadas={feitas.filter((f) => f.vinculo_id === v.id).length} total={v.total_aulas} />
             <div className="flex flex-wrap items-start gap-2">
+              {!v.data_inicio && (
+                <Expansivel titulo="Definir data de início" botao="btn btn-pequeno">
+                  <Formulario acao={definirInicioDoVinculo} className="flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="id" value={v.id} />
+                    <Campo rotulo="Data de início (1º vencimento)">
+                      <input name="data_inicio" type="date" required defaultValue={hoje()} className="input" />
+                    </Campo>
+                    <button className="btn">Definir e gerar parcelas</button>
+                  </Formulario>
+                </Expansivel>
+              )}
               <Expansivel titulo="Ajustar nº de aulas" botao="btn-secundario btn-pequeno">
                 <Formulario key={v.total_aulas} acao={editarVinculo} className="flex flex-wrap items-end gap-2">
                   <input type="hidden" name="id" value={v.id} />

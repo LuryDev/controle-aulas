@@ -93,6 +93,21 @@ test('proteções: vínculo com pagamento, curso em uso e vínculo de outro alun
   assert.equal(status, 'agendada') // aula nova nasce agendada
 })
 
+test('curso sem data de início: sem parcelas até a data ser definida', async () => {
+  const [{ id }] = await linhas<{ id: string }>(
+    `insert into vinculos (aluno_id, data_inicio, valor_total, num_parcelas, total_aulas) values ($1, null, 600, 3, 12) returning id`, [bia])
+  assert.equal((await linhas('select 1 from parcelas where vinculo_id = $1', [id])).length, 0)
+  await db.query(`update vinculos set data_inicio = '2027-02-10' where id = $1`, [id])
+  assert.deepEqual(
+    await linhas(`select numero, vencimento::text from parcelas where vinculo_id = $1 order by numero`, [id]),
+    [{ numero: 1, vencimento: '2027-02-10' }, { numero: 2, vencimento: '2027-03-10' }, { numero: 3, vencimento: '2027-04-10' }],
+  )
+  await db.query(`update vinculos set total_aulas = 13 where id = $1`, [id]) // outra edição não duplica
+  assert.equal((await linhas('select 1 from parcelas where vinculo_id = $1', [id])).length, 3)
+  await assert.rejects(db.query('update vinculos set data_inicio = null where id = $1', [id]), /não pode ser apagada/)
+  await db.query('delete from vinculos where id = $1', [id])
+})
+
 test('materiais: arquivo, link e nota válidos; o resto é recusado', async () => {
   const ins = (campos: string, valores: unknown[]) =>
     db.query(`insert into materiais (aluno_id, titulo, ${campos}) values ($1, 't', ${valores.slice(1).map((_, i) => `$${i + 2}`).join(', ')})`, valores)

@@ -46,11 +46,12 @@ export function planejarLote(p: {
   horario: string
   dia: number
   inicio: string
-  inicioDoCurso: string
+  inicioDoCurso: string | null
   faltam: number
   ocupadas: Set<string>
 }) {
   if (p.faltam <= 0) return { erro: 'O plano já está completo: não há aulas a gerar.' }
+  if (!p.inicioDoCurso) return { erro: 'Defina a data de início do curso antes de gerar as aulas.' }
   if (p.inicio < p.inicioDoCurso)
     return { erro: `O curso começa em ${formatarData(p.inicioDoCurso)}. Escolha uma data a partir dela.` }
   const aulas = datasSemanais(p.inicio, p.dia, p.faltam, p.ocupadas).map((data) => ({

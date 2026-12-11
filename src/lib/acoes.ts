@@ -153,6 +153,13 @@ export async function editarVinculo(form: FormData) {
   )
 }
 
+export async function definirInicioDoVinculo(form: FormData) {
+  return executar(s.inicioDoVinculoSchema, form, ({ id, data_inicio }, db) =>
+    // o banco gera as parcelas quando a data deixa de ser vazia
+    concluir(db.from('vinculos').update({ data_inicio }).eq('id', id), 'Data definida e parcelas geradas.'),
+  )
+}
+
 export async function removerVinculo(form: FormData) {
   return executar(s.idSchema, form, ({ id }, db) =>
     concluir(db.from('vinculos').delete().eq('id', id), 'Curso removido do aluno.'),
@@ -235,7 +242,7 @@ export async function criarAulasEmLote(form: FormData) {
       horario,
       dia,
       inicio,
-      inicioDoCurso: vinculo.data.data_inicio,
+      inicioDoCurso: vinculo.data.data_inicio as string | null,
       faltam: vinculo.data.total_aulas - aulas.data.length,
       ocupadas: new Set(aulas.data.map((a) => a.data)),
     })

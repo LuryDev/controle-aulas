@@ -30,6 +30,7 @@ export async function AbaParcelas({ aluno, vinculos }: { aluno: Aluno; vinculos:
                 <SeloCurso curso={v.cursos} /> {moeda(total(doCurso, 'paga'))} pago · {moeda(total(doCurso, 'pendente'))} pendente
               </h2>
             )}
+            {doCurso.length === 0 && <Vazio>Sem parcelas: defina a data de início deste curso na ficha do aluno.</Vazio>}
             <ul className="space-y-3">
               {doCurso.map((p) => (
                 <li key={p.id} className="card space-y-2">

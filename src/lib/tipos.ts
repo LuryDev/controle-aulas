@@ -30,7 +30,7 @@ export type Vinculo = {
   id: string
   aluno_id: string
   curso_id: string | null
-  data_inicio: string
+  data_inicio: string | null
   valor_total: number
   num_parcelas: number
   total_aulas: number

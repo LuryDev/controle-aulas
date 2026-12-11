@@ -14,6 +14,7 @@ export function CamposVinculo({ cursos, dataInicio, opcional }: { cursos: CursoO
   const [valor, setValor] = useState('')
   const [parcelas, setParcelas] = useState('1')
   const [aulas, setAulas] = useState('8')
+  const [inicio, setInicio] = useState(dataInicio)
 
   function escolher(id: string) {
     setCursoId(id)
@@ -51,16 +52,23 @@ export function CamposVinculo({ cursos, dataInicio, opcional }: { cursos: CursoO
       <Campo rotulo="Número de parcelas">
         <input name="num_parcelas" type="number" min={1} max={60} required value={parcelas} onChange={(e) => setParcelas(e.target.value)} className="input" />
       </Campo>
-      <Campo rotulo="Data de início (1º vencimento)">
-        <input name="data_inicio" type="date" required defaultValue={dataInicio} className="input" />
+      <Campo rotulo="Data de início (1º vencimento) — pode ficar vazia">
+        <input name="data_inicio" type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} className="input" />
       </Campo>
       <Campo rotulo="Número de aulas">
         <input name="total_aulas" type="number" min={1} max={500} required value={aulas} onChange={(e) => setAulas(e.target.value)} className="input" />
       </Campo>
-      {Number.isFinite(porParcela) && porParcela > 0 && (
-        <p className="text-sm text-slate-500 sm:col-span-2">
-          Cerca de {moeda(porParcela)} por parcela, uma por mês. Valor e vencimento podem ser ajustados depois em cada parcela.
+      {!inicio ? (
+        <p className="text-sm text-amber-700 sm:col-span-2 dark:text-amber-300">
+          Sem data de início, nenhuma parcela é gerada agora. Defina a data na ficha do aluno quando souber.
         </p>
+      ) : (
+        Number.isFinite(porParcela) &&
+        porParcela > 0 && (
+          <p className="text-sm text-slate-500 sm:col-span-2">
+            Cerca de {moeda(porParcela)} por parcela, uma por mês. Valor e vencimento podem ser ajustados depois em cada parcela.
+          </p>
+        )
       )}
       {cursoId && (
         <label className="flex items-center gap-2 text-sm sm:col-span-2">

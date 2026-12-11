@@ -63,8 +63,9 @@ test('formulários: campos vazios e valores inválidos são recusados em portugu
   assert.equal(ok.valor_total, 1920.5)
   assert.equal(ok.curso_id, null) // "sem curso" = plano personalizado
   assert.equal(ok.copiar_plano, true)
+  assert.equal(s.novoAlunoSchema.parse({ ...aluno, data_inicio: '' }).data_inicio, null) // sem data por enquanto
 
-  for (const errado of [{ valor_total: '' }, { num_parcelas: '1.5' }, { curso_id: 'abc' }, { data_inicio: '' }, { nome: '  ' }]) {
+  for (const errado of [{ valor_total: '' }, { num_parcelas: '1.5' }, { curso_id: 'abc' }, { data_inicio: '32/13/2026' }, { nome: '  ' }]) {
     assert.equal(s.novoAlunoSchema.safeParse({ ...aluno, ...errado }).success, false, JSON.stringify(errado))
   }
   const material = s.materialSchema.parse({ titulo: 'x', descricao: '', pasta_id: '', aula_id: '' })
@@ -86,6 +87,7 @@ test('lote: sempre "agendada" e nunca antes do início do curso', () => {
   const ok = r.planejarLote({ ...base, inicio: '2026-12-18', inicioDoCurso: '2026-12-18' })
   assert.deepEqual(ok.aulas!.map((a) => a.data), ['2026-12-18', '2026-12-25', '2027-01-01'])
   assert.ok(ok.aulas!.every((a) => a.status === 'agendada' && a.vinculo_id === 'v'))
+  assert.match(r.planejarLote({ ...base, inicio: '2026-12-18', inicioDoCurso: null }).erro!, /Defina a data/)
   assert.match(r.planejarLote({ ...base, faltam: 0, inicio: '2026-12-18', inicioDoCurso: '2026-12-18' }).erro!, /completo/)
 })
 
