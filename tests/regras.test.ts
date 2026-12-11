@@ -90,3 +90,15 @@ test('faixa do catálogo e meses', () => {
   assert.equal(r.somarMeses('2026-11', 3), '2027-02')
   assert.equal(r.somarMeses('2026-01', -2), '2025-11')
 })
+
+test('série mensal: recebido pela data do pagamento, a receber pelo vencimento', () => {
+  const serie = r.serieMensal(
+    '2026-11',
+    4,
+    [{ valor: 100.1, data_pagamento: '2026-11-30' }, { valor: 200.2, data_pagamento: '2026-11-02' }, { valor: 50, data_pagamento: '2027-01-05' }],
+    [{ valor: 300, vencimento: '2026-12-15' }, { valor: 150, vencimento: '2026-12-31' }, { valor: 999, vencimento: '2027-03-01' }],
+  )
+  assert.deepEqual(serie.map((m) => m.mes), ['2026-11', '2026-12', '2027-01', '2027-02'])
+  assert.deepEqual(serie.map((m) => m.recebido), [300.3, 0, 50, 0])
+  assert.deepEqual(serie.map((m) => m.aReceber), [0, 450, 0, 0]) // março fica fora da janela
+})

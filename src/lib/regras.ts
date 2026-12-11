@@ -77,6 +77,23 @@ export function faixa(valores: number[], formatar: (v: number) => string) {
   return min === max ? formatar(min) : `${formatar(min)} a ${formatar(max)}`
 }
 
+/** Valores por mês: recebido (pela data do pagamento) e a receber (pelo vencimento das pendentes). */
+export function serieMensal(
+  primeiroMes: string,
+  quantidade: number,
+  pagas: { valor: number; data_pagamento: string }[],
+  pendentes: { valor: number; vencimento: string }[],
+) {
+  return Array.from({ length: quantidade }, (_, i) => {
+    const mes = somarMeses(primeiroMes, i)
+    return {
+      mes,
+      recebido: somar(pagas.filter((p) => p.data_pagamento.startsWith(mes)).map((p) => p.valor)),
+      aReceber: somar(pendentes.filter((p) => p.vencimento.startsWith(mes)).map((p) => p.valor)),
+    }
+  })
+}
+
 export const parcelaAtrasada = (p: { status: string; vencimento: string }, referencia = hoje()) =>
   p.status === 'pendente' && p.vencimento < referencia
 
