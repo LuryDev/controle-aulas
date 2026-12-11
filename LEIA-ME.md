@@ -50,7 +50,7 @@ Medido localmente contra um Supabase simulado com **50 ms por chamada** (aproxim
 | Ficha › Materiais | 320 | 256 | 5 → 6 |
 | Agenda | 184 | 185 | 2 → 2 |
 
-O ganho veio de **tirar esperas em fila**: verificação de acesso (`tem_acesso`) agora roda junto com a página em vez de antes dela; cabeçalho e aba da ficha buscam ao mesmo tempo, compartilhando uma única leitura do aluno (`cache`); cliente Supabase criado uma vez por requisição; sessão checada com `getClaims()` (sem ir ao Supabase quando a chave é assimétrica). Sobraram 2 chamadas de auth em projetos com chave antiga (HS256) — em chaves novas (ES256) elas não saem da Vercel.
+O ganho veio de **tirar esperas em fila**: verificação de acesso (`tem_acesso`) agora roda junto com a página em vez de antes dela; cabeçalho e aba da ficha buscam ao mesmo tempo, compartilhando uma única leitura do aluno (`cache`); cliente Supabase criado uma vez por requisição; sessão checada com `getClaims()` (sem ir ao Supabase quando a chave é assimétrica). Sobraram 2 chamadas de auth em projetos com chave antiga (HS256) — em chaves novas (ES256) a verificação é local, com a chave pública guardada em cache.
 
 Índices (16 mil aulas, 400 alunos, `EXPLAIN ANALYZE`): parcelas do aluno 0,24 → 0,05 ms (deixou de varrer a tabela); vínculo do aluno 1,8 → 0,09 ms; demais já usavam índice. Em valores absolutos é pouco: com uma professora e poucas centenas de alunos o banco nunca foi o gargalo — as idas e voltas é que contavam. Esses números vêm de um simulador local, **não da produção**; confirme no site publicado.
 
