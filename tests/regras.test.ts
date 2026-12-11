@@ -50,20 +50,43 @@ test('formulários: campos vazios e valores inválidos são recusados em portugu
     email: '',
     observacoes: '',
     duracao_min: '90',
+    curso_id: '',
     total_aulas: '24',
-    valor_mensal: '320.50',
-    quantidade_meses: '6',
+    valor_total: '1920.50',
+    num_parcelas: '6',
     data_inicio: '2026-12-08',
+    copiar_plano: 'on',
   }
   const ok = s.novoAlunoSchema.parse(aluno)
   assert.equal(ok.nome, 'Ana')
   assert.equal(ok.email, null)
-  assert.equal(ok.valor_mensal, 320.5)
+  assert.equal(ok.valor_total, 1920.5)
+  assert.equal(ok.curso_id, null) // "sem curso" = plano personalizado
+  assert.equal(ok.copiar_plano, true)
 
-  for (const errado of [{ valor_mensal: '' }, { quantidade_meses: '1.5' }, { data_inicio: '' }, { nome: '  ' }]) {
+  for (const errado of [{ valor_total: '' }, { num_parcelas: '1.5' }, { curso_id: 'abc' }, { data_inicio: '' }, { nome: '  ' }]) {
     assert.equal(s.novoAlunoSchema.safeParse({ ...aluno, ...errado }).success, false, JSON.stringify(errado))
   }
   const material = s.materialSchema.parse({ titulo: 'x', descricao: '', pasta_id: '', aula_id: '' })
   assert.equal(material.pasta_id, null)
   assert.equal(material.aula_id, null)
+})
+
+test('lote: sempre "agendada" e nunca antes do início do curso', () => {
+  const base = { alunoId: 'a', vinculoId: 'v', duracaoMin: 90, horario: '14:00', dia: 5, faltam: 3, ocupadas: new Set<string>() }
+  // caso real: curso começa em 18/12 e a professora tentou gerar a partir de 12/12
+  const cedo = r.planejarLote({ ...base, inicio: '2026-12-12', inicioDoCurso: '2026-12-18' })
+  assert.ok(cedo.erro!.includes('18/12/2026'))
+  const ok = r.planejarLote({ ...base, inicio: '2026-12-18', inicioDoCurso: '2026-12-18' })
+  assert.deepEqual(ok.aulas!.map((a) => a.data), ['2026-12-18', '2026-12-25', '2027-01-01'])
+  assert.ok(ok.aulas!.every((a) => a.status === 'agendada' && a.vinculo_id === 'v'))
+  assert.match(r.planejarLote({ ...base, faltam: 0, inicio: '2026-12-18', inicioDoCurso: '2026-12-18' }).erro!, /completo/)
+})
+
+test('faixa do catálogo e meses', () => {
+  assert.equal(r.faixa([12, 9, 18], (v) => `${v} h`), '9 h a 18 h')
+  assert.equal(r.faixa([5], (v) => `${v}`), '5')
+  assert.equal(r.faixa([], String), '—')
+  assert.equal(r.somarMeses('2026-11', 3), '2027-02')
+  assert.equal(r.somarMeses('2026-01', -2), '2025-11')
 })

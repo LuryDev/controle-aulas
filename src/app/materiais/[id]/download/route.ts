@@ -11,12 +11,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   // RLS: sem sessão liberada, a consulta não devolve nada
   const db = await criarCliente()
-  const { data } = await db.from('materiais').select('caminho, nome_arquivo').eq('id', id).maybeSingle()
-  if (!data) return naoEncontrado()
+  const { data } = await db.from('materiais').select('caminho, nome_arquivo').eq('id', id).eq('tipo', 'arquivo').maybeSingle()
+  if (!data?.caminho) return naoEncontrado()
 
   const link = await db.storage
     .from('materiais')
-    .createSignedUrl(data.caminho, VALIDADE_SEGUNDOS, { download: data.nome_arquivo })
+    .createSignedUrl(data.caminho, VALIDADE_SEGUNDOS, { download: data.nome_arquivo ?? true })
   if (link.error) {
     console.error(link.error)
     return new NextResponse('Não foi possível gerar o link de download. Tente novamente.', { status: 502 })

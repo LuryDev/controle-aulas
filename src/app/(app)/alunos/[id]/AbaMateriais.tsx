@@ -3,10 +3,14 @@ import { Formulario } from '@/components/Formulario'
 import { OpcoesDeMaterial } from '@/components/OpcoesDeMaterial'
 import { Campo, Expansivel, Vazio } from '@/components/ui'
 import { Upload } from '@/components/Upload'
-import { criarPasta, editarMaterial, excluirMaterial, excluirPasta, renomearPasta } from '@/lib/acoes'
-import { formatarData, formatarDataHora, formatarTamanho, termoDeBusca } from '@/lib/regras'
+import { criarLink, criarNota, criarPasta, editarMaterial, excluirMaterial, excluirPasta, renomearPasta } from '@/lib/acoes'
+import { extensao, formatarData, formatarDataHora, formatarTamanho, termoDeBusca } from '@/lib/regras'
 import { criarCliente, exigir } from '@/lib/supabase/server'
 import type { Aluno, Aula, Material, Pasta } from '@/lib/tipos'
+
+const PLANILHAS = ['xlsx', 'xls', 'csv']
+const rotuloDoTipo = (m: Material) =>
+  m.tipo === 'link' ? 'Link' : m.tipo === 'nota' ? 'Nota' : PLANILHAS.includes(extensao(m.nome_arquivo ?? '')) ? 'Planilha' : 'Arquivo'
 
 export async function AbaMateriais({ aluno, busca = '', pasta = '' }: { aluno: Aluno; busca?: string; pasta?: string }) {
   const db = await criarCliente()
@@ -31,6 +35,38 @@ export async function AbaMateriais({ aluno, busca = '', pasta = '' }: { aluno: A
       <div className="flex flex-wrap items-start gap-2">
         <Expansivel titulo="Enviar materiais" botao="btn">
           <Upload key={atual?.id} alunoId={aluno.id} pastas={pastas} aulas={aulas} pastaAtual={atual?.id} />
+        </Expansivel>
+        <Expansivel titulo="Adicionar link">
+          <Formulario acao={criarLink} limpar className="grid gap-3 sm:grid-cols-2">
+            <input type="hidden" name="aluno_id" value={aluno.id} />
+            <Campo rotulo="Título">
+              <input name="titulo" required maxLength={160} className="input" />
+            </Campo>
+            <Campo rotulo="Endereço (https://…)">
+              <input name="url" type="url" required maxLength={2000} placeholder="https://" className="input" />
+            </Campo>
+            <Campo rotulo="Descrição (opcional)" className="sm:col-span-2">
+              <input name="descricao" maxLength={2000} className="input" />
+            </Campo>
+            <OpcoesDeMaterial pastas={pastas} aulas={aulas} pastaId={atual?.id} />
+            <button className="btn sm:justify-self-start">Salvar link</button>
+          </Formulario>
+        </Expansivel>
+        <Expansivel titulo="Escrever nota">
+          <Formulario acao={criarNota} limpar className="grid gap-3 sm:grid-cols-2">
+            <input type="hidden" name="aluno_id" value={aluno.id} />
+            <Campo rotulo="Título" className="sm:col-span-2">
+              <input name="titulo" required maxLength={160} className="input" />
+            </Campo>
+            <Campo rotulo="Texto" className="sm:col-span-2">
+              <textarea name="texto" required rows={6} maxLength={20000} className="input" />
+            </Campo>
+            <Campo rotulo="Descrição (opcional)" className="sm:col-span-2">
+              <input name="descricao" maxLength={2000} className="input" />
+            </Campo>
+            <OpcoesDeMaterial pastas={pastas} aulas={aulas} pastaId={atual?.id} />
+            <button className="btn sm:justify-self-start">Salvar nota</button>
+          </Formulario>
         </Expansivel>
         <Expansivel titulo="Pastas">
           <Formulario acao={criarPasta} limpar className="flex flex-wrap items-end gap-2">
@@ -89,19 +125,28 @@ export async function AbaMateriais({ aluno, busca = '', pasta = '' }: { aluno: A
                 <div>
                   <p className="font-semibold break-words">{m.titulo}</p>
                   {m.descricao && <p className="text-sm text-slate-600">{m.descricao}</p>}
+                  {m.tipo === 'nota' && <p className="text-sm whitespace-pre-wrap">{m.texto}</p>}
                   <p className="text-xs break-words text-slate-500">
-                    {pastas.find((p) => p.id === m.pasta_id)?.nome ?? 'Raiz'} · {formatarTamanho(m.tamanho)} · enviado em{' '}
-                    {formatarDataHora(m.enviado_em)} · {m.nome_arquivo}
+                    {rotuloDoTipo(m)} · {pastas.find((p) => p.id === m.pasta_id)?.nome ?? 'Raiz'}
+                    {m.tipo === 'arquivo' && ` · ${formatarTamanho(m.tamanho ?? 0)}`} · em {formatarDataHora(m.enviado_em)}
+                    {m.nome_arquivo && ` · ${m.nome_arquivo}`}
                     {aula && ` · aula de ${formatarData(aula.data)}`}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-start gap-2">
-                  <a href={`/materiais/${m.id}/download`} className="btn btn-pequeno">
-                    Baixar
-                  </a>
+                  {m.tipo === 'arquivo' && (
+                    <a href={`/materiais/${m.id}/download`} className="btn btn-pequeno">
+                      Baixar
+                    </a>
+                  )}
+                  {m.tipo === 'link' && m.url && (
+                    <a href={m.url} target="_blank" rel="noopener noreferrer" className="btn btn-pequeno">
+                      Abrir link
+                    </a>
+                  )}
                   <Expansivel titulo="Editar" botao="btn-secundario btn-pequeno">
                     <Formulario
-                      key={`${m.titulo}${m.descricao}${m.pasta_id}${m.aula_id}`}
+                      key={`${m.titulo}${m.descricao}${m.pasta_id}${m.aula_id}${m.url}${m.texto}`}
                       acao={editarMaterial}
                       className="grid gap-3 sm:grid-cols-2"
                     >
@@ -112,6 +157,16 @@ export async function AbaMateriais({ aluno, busca = '', pasta = '' }: { aluno: A
                       <Campo rotulo="Descrição">
                         <input name="descricao" maxLength={2000} defaultValue={m.descricao ?? ''} className="input" />
                       </Campo>
+                      {m.tipo === 'link' && (
+                        <Campo rotulo="Endereço">
+                          <input name="url" type="url" required maxLength={2000} defaultValue={m.url ?? ''} className="input" />
+                        </Campo>
+                      )}
+                      {m.tipo === 'nota' && (
+                        <Campo rotulo="Texto" className="sm:col-span-2">
+                          <textarea name="texto" required rows={6} maxLength={20000} defaultValue={m.texto ?? ''} className="input" />
+                        </Campo>
+                      )}
                       <OpcoesDeMaterial pastas={pastas} aulas={aulas} pastaId={m.pasta_id} aulaId={m.aula_id} />
                       <button className="btn">Salvar</button>
                     </Formulario>

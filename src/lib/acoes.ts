@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import type { z } from 'zod'
 import { criarCliente } from './supabase/server'
-import { datasSemanais, formatarData, hoje } from './regras'
+import { formatarData, hoje, planejarLote } from './regras'
 import * as s from './schemas'
 
 export type Resultado = { ok?: string; erro?: string; irPara?: string }
@@ -14,7 +14,8 @@ type ErroBanco = { code?: string; message: string }
 function falha(erro: ErroBanco): Resultado {
   console.error(erro)
   if (erro.code === 'P0001') return { erro: erro.message } // mensagem das nossas regras no banco
-  if (erro.code === '23505') return { erro: 'Já existe um registro igual (confira o nome).' }
+  if (erro.code === '23505') return { erro: 'Já existe um registro igual (confira o nome ou o número).' }
+  if (erro.code === '23503') return { erro: 'Este registro está em uso e não pode ser excluído.' }
   return { erro: 'Não foi possível concluir a operação. Tente novamente.' }
 }
 
@@ -31,10 +32,7 @@ async function executar<S extends z.ZodType>(
   return resultado
 }
 
-async function concluir(
-  consulta: PromiseLike<{ error: ErroBanco | null }>,
-  ok: string,
-): Promise<Resultado> {
+async function concluir(consulta: PromiseLike<{ error: ErroBanco | null }>, ok: string): Promise<Resultado> {
   const { error } = await consulta
   return error ? falha(error) : { ok }
 }
@@ -58,12 +56,45 @@ export async function sair(): Promise<Resultado> {
 }
 
 // ---------------------------------------------------------------- Alunos
+type DadosDoVinculo = Pick<
+  z.output<typeof s.vinculoSchema>,
+  'curso_id' | 'data_inicio' | 'valor_total' | 'num_parcelas' | 'total_aulas' | 'copiar_plano'
+>
+
+/** Copia as aulas-modelo do curso para o aluno. Devolve o erro, ou null se deu certo. */
+async function copiarModelo(db: Cliente, alunoId: string, vinculoId: string, cursoId: string) {
+  const modelo = await db
+    .from('curso_aulas')
+    .select('numero, titulo, objetivo, conteudo, exercicio, tarefa')
+    .eq('curso_id', cursoId)
+    .order('numero')
+  if (modelo.error) return falha(modelo.error)
+  if (!modelo.data.length) return null
+  const { error } = await db
+    .from('plano_aulas')
+    .insert(modelo.data.map((aula) => ({ ...aula, aluno_id: alunoId, vinculo_id: vinculoId })))
+  return error ? falha(error) : null
+}
+
+/** Cria o vínculo (o banco gera as parcelas) e, se pedido, copia o plano de aulas do curso. */
+async function criarVinculo(db: Cliente, alunoId: string, { copiar_plano, ...dados }: DadosDoVinculo) {
+  const { data, error } = await db.from('vinculos').insert({ ...dados, aluno_id: alunoId }).select('id').single()
+  if (error) return falha(error)
+  if (copiar_plano && dados.curso_id) return copiarModelo(db, alunoId, data.id, dados.curso_id)
+  return null
+}
+
 export async function criarAluno(form: FormData) {
   return executar(s.novoAlunoSchema, form, async (dados, db) => {
-    // as parcelas são geradas pelo gatilho no banco, na mesma transação
-    const { data, error } = await db.from('alunos').insert(dados).select('id').single()
-    if (error) return falha(error)
-    return { ok: 'Aluno cadastrado e parcelas geradas.', irPara: `/alunos/${data.id}` }
+    const { nome, telefone, email, observacoes, duracao_min, ...vinculo } = dados
+    const aluno = await db.from('alunos').insert({ nome, telefone, email, observacoes, duracao_min }).select('id').single()
+    if (aluno.error) return falha(aluno.error)
+    const erro = await criarVinculo(db, aluno.data.id, vinculo)
+    if (erro) {
+      await db.from('alunos').delete().eq('id', aluno.data.id) // sem curso o cadastro ficaria incompleto
+      return erro
+    }
+    return { ok: 'Aluno cadastrado e parcelas geradas.', irPara: `/alunos/${aluno.data.id}` }
   })
 }
 
@@ -85,17 +116,41 @@ export async function alterarStatusAluno(form: FormData) {
 
 export async function excluirAluno(form: FormData) {
   return executar(s.idSchema, form, async ({ id }, db) => {
-    const { data: arquivos, error: erroArquivos } = await db.from('materiais').select('caminho').eq('aluno_id', id)
+    const { data: arquivos, error: erroArquivos } = await db
+      .from('materiais')
+      .select('caminho')
+      .eq('aluno_id', id)
+      .not('caminho', 'is', null)
     if (erroArquivos) return falha(erroArquivos)
     // apaga o registro primeiro: se o banco recusar, nenhum arquivo é perdido
     const { error } = await db.from('alunos').delete().eq('id', id)
     if (error) return falha(error)
     if (arquivos.length) {
-      const { error: erroStorage } = await db.storage.from('materiais').remove(arquivos.map((a) => a.caminho))
+      const { error: erroStorage } = await db.storage.from('materiais').remove(arquivos.map((a) => a.caminho as string))
       if (erroStorage) console.error(erroStorage)
     }
     return { ok: 'Aluno excluído.', irPara: '/alunos' }
   })
+}
+
+// ---------------------------------------------------------------- Vínculos (curso do aluno)
+export async function adicionarVinculo(form: FormData) {
+  return executar(s.vinculoSchema, form, async ({ aluno_id, ...dados }, db) => {
+    const erro = await criarVinculo(db, aluno_id, dados)
+    return erro ?? { ok: 'Curso adicionado e parcelas geradas.' }
+  })
+}
+
+export async function editarVinculo(form: FormData) {
+  return executar(s.editarVinculoSchema, form, ({ id, total_aulas }, db) =>
+    concluir(db.from('vinculos').update({ total_aulas }).eq('id', id), 'Número de aulas atualizado.'),
+  )
+}
+
+export async function removerVinculo(form: FormData) {
+  return executar(s.idSchema, form, ({ id }, db) =>
+    concluir(db.from('vinculos').delete().eq('id', id), 'Curso removido do aluno.'),
+  )
 }
 
 // ---------------------------------------------------------------- Parcelas
@@ -126,9 +181,11 @@ export async function estornarParcela(form: FormData) {
 
 // ---------------------------------------------------------------- Aulas
 export async function criarAula(form: FormData) {
-  return executar(s.aulaSchema, form, (dados, db) =>
-    concluir(db.from('aulas').insert(dados), 'Aula criada.'),
-  )
+  return executar(s.aulaSchema, form, async (dados, db) => {
+    const vinculo = await db.from('vinculos').select('aluno_id').eq('id', dados.vinculo_id).single()
+    if (vinculo.error) return falha(vinculo.error)
+    return concluir(db.from('aulas').insert({ ...dados, aluno_id: vinculo.data.aluno_id }), 'Aula criada.')
+  })
 }
 
 export async function editarAula(form: FormData) {
@@ -153,24 +210,31 @@ export async function excluirAula(form: FormData) {
 }
 
 export async function criarAulasEmLote(form: FormData) {
-  return executar(s.loteSchema, form, async ({ aluno_id, dia, inicio, horario }, db) => {
-    const aluno = await db.from('alunos').select('total_aulas, duracao_min').eq('id', aluno_id).single()
-    if (aluno.error) return falha(aluno.error)
+  return executar(s.loteSchema, form, async ({ vinculo_id, dia, inicio, horario }, db) => {
+    const vinculo = await db
+      .from('vinculos')
+      .select('aluno_id, data_inicio, total_aulas, alunos(duracao_min)')
+      .eq('id', vinculo_id)
+      .single()
+    if (vinculo.error) return falha(vinculo.error)
 
     // canceladas não contam para o total do plano
-    const aulas = await db.from('aulas').select('data').eq('aluno_id', aluno_id).neq('status', 'cancelada')
+    const aulas = await db.from('aulas').select('data').eq('vinculo_id', vinculo_id).neq('status', 'cancelada')
     if (aulas.error) return falha(aulas.error)
 
-    const faltam = aluno.data.total_aulas - aulas.data.length
-    if (faltam <= 0) return { erro: 'O plano já está completo: não há aulas a gerar.' }
-
-    const novas = datasSemanais(inicio, dia, faltam, new Set(aulas.data.map((a) => a.data))).map((data) => ({
-      aluno_id,
-      data,
+    const plano = planejarLote({
+      alunoId: vinculo.data.aluno_id,
+      vinculoId: vinculo_id,
+      duracaoMin: (vinculo.data.alunos as unknown as { duracao_min: number } | null)?.duracao_min ?? 90,
       horario,
-      duracao_min: aluno.data.duracao_min,
-    }))
-    return concluir(db.from('aulas').insert(novas), `${novas.length} aula(s) agendada(s).`)
+      dia,
+      inicio,
+      inicioDoCurso: vinculo.data.data_inicio,
+      faltam: vinculo.data.total_aulas - aulas.data.length,
+      ocupadas: new Set(aulas.data.map((a) => a.data)),
+    })
+    if ('erro' in plano) return { erro: plano.erro }
+    return concluir(db.from('aulas').insert(plano.aulas), `${plano.aulas.length} aula(s) agendada(s).`)
   })
 }
 
@@ -196,6 +260,85 @@ export async function excluirHoraExtra(form: FormData) {
   )
 }
 
+// ---------------------------------------------------------------- Cursos e plano de aulas
+export async function criarCurso(form: FormData) {
+  return executar(s.cursoSchema, form, async (dados, db) => {
+    const { data, error } = await db.from('cursos').insert(dados).select('id').single()
+    return error ? falha(error) : { ok: 'Curso criado.', irPara: `/cursos/${data.id}` }
+  })
+}
+
+export async function editarCurso(form: FormData) {
+  return executar(s.editarCursoSchema, form, ({ id, ...dados }, db) =>
+    concluir(db.from('cursos').update(dados).eq('id', id), 'Curso atualizado.'),
+  )
+}
+
+export async function alternarCurso(form: FormData) {
+  return executar(s.ativoCursoSchema, form, ({ id, ativo }, db) =>
+    concluir(db.from('cursos').update({ ativo }).eq('id', id), ativo ? 'Curso ativado.' : 'Curso desativado.'),
+  )
+}
+
+export async function excluirCurso(form: FormData) {
+  return executar(s.idSchema, form, async ({ id }, db) => {
+    const { count, error } = await db.from('vinculos').select('id', { count: 'exact', head: true }).eq('curso_id', id)
+    if (error) return falha(error)
+    if (count) return { erro: 'Este curso já tem alunos. Desative-o em vez de excluir.' }
+    const r = await concluir(db.from('cursos').delete().eq('id', id), 'Curso excluído.')
+    return r.ok ? { ...r, irPara: '/cursos' } : r
+  })
+}
+
+export async function criarAulaModelo(form: FormData) {
+  return executar(s.aulaModeloSchema, form, (dados, db) =>
+    concluir(db.from('curso_aulas').insert(dados), 'Aula-modelo adicionada.'),
+  )
+}
+
+export async function editarAulaModelo(form: FormData) {
+  return executar(s.editarAulaDoPlanoSchema, form, ({ id, ...dados }, db) =>
+    concluir(db.from('curso_aulas').update(dados).eq('id', id), 'Aula-modelo atualizada.'),
+  )
+}
+
+export async function excluirAulaModelo(form: FormData) {
+  return executar(s.idSchema, form, ({ id }, db) =>
+    concluir(db.from('curso_aulas').delete().eq('id', id), 'Aula-modelo excluída.'),
+  )
+}
+
+export async function copiarPlano(form: FormData) {
+  return executar(s.copiarPlanoSchema, form, async ({ vinculo_id }, db) => {
+    const vinculo = await db.from('vinculos').select('aluno_id, curso_id').eq('id', vinculo_id).single()
+    if (vinculo.error) return falha(vinculo.error)
+    if (!vinculo.data.curso_id) return { erro: 'Este plano não tem curso, então não há modelo para copiar.' }
+    const { count } = await db.from('plano_aulas').select('id', { count: 'exact', head: true }).eq('vinculo_id', vinculo_id)
+    if (count) return { erro: 'O plano deste aluno já tem aulas. Edite-as ou exclua-as antes de copiar de novo.' }
+    return (await copiarModelo(db, vinculo.data.aluno_id, vinculo_id, vinculo.data.curso_id)) ?? { ok: 'Plano copiado do modelo do curso.' }
+  })
+}
+
+export async function criarAulaDoPlano(form: FormData) {
+  return executar(s.planoAulaSchema, form, async (dados, db) => {
+    const vinculo = await db.from('vinculos').select('aluno_id').eq('id', dados.vinculo_id).single()
+    if (vinculo.error) return falha(vinculo.error)
+    return concluir(db.from('plano_aulas').insert({ ...dados, aluno_id: vinculo.data.aluno_id }), 'Aula adicionada ao plano.')
+  })
+}
+
+export async function editarAulaDoPlano(form: FormData) {
+  return executar(s.editarAulaDoPlanoSchema, form, ({ id, ...dados }, db) =>
+    concluir(db.from('plano_aulas').update(dados).eq('id', id), 'Aula do plano atualizada.'),
+  )
+}
+
+export async function excluirAulaDoPlano(form: FormData) {
+  return executar(s.idSchema, form, ({ id }, db) =>
+    concluir(db.from('plano_aulas').delete().eq('id', id), 'Aula removida do plano.'),
+  )
+}
+
 // ---------------------------------------------------------------- Pastas e materiais
 export async function criarPasta(form: FormData) {
   return executar(s.pastaSchema, form, (dados, db) =>
@@ -215,6 +358,18 @@ export async function excluirPasta(form: FormData) {
   )
 }
 
+export async function criarLink(form: FormData) {
+  return executar(s.linkSchema, form, (dados, db) =>
+    concluir(db.from('materiais').insert({ ...dados, tipo: 'link' }), 'Link salvo.'),
+  )
+}
+
+export async function criarNota(form: FormData) {
+  return executar(s.notaSchema, form, (dados, db) =>
+    concluir(db.from('materiais').insert({ ...dados, tipo: 'nota' }), 'Nota salva.'),
+  )
+}
+
 export async function editarMaterial(form: FormData) {
   return executar(s.editarMaterialSchema, form, ({ id, ...dados }, db) =>
     concluir(db.from('materiais').update(dados).eq('id', id), 'Material atualizado.'),
@@ -225,8 +380,10 @@ export async function excluirMaterial(form: FormData) {
   return executar(s.idSchema, form, async ({ id }, db) => {
     const { data, error } = await db.from('materiais').delete().eq('id', id).select('caminho').single()
     if (error) return falha(error)
-    const { error: erroStorage } = await db.storage.from('materiais').remove([data.caminho])
-    if (erroStorage) console.error(erroStorage)
+    if (data.caminho) {
+      const { error: erroStorage } = await db.storage.from('materiais').remove([data.caminho])
+      if (erroStorage) console.error(erroStorage)
+    }
     return { ok: 'Material excluído.' }
   })
 }

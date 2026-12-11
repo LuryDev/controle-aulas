@@ -1,5 +1,24 @@
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* DARK-BEGIN (gerado: escala de cinzas invertida) */
+.dark {
+  color-scheme: dark;
+  --color-slate-50:  oklch(12.9% 0.042 264.695);
+  --color-slate-100:  oklch(20.8% 0.042 265.755);
+  --color-slate-200:  oklch(27.9% 0.041 260.031);
+  --color-slate-300:  oklch(37.2% 0.044 257.287);
+  --color-slate-400:  oklch(55.4% 0.046 257.417);
+  --color-slate-500:  oklch(70.4% 0.04 256.788);
+  --color-slate-600:  oklch(86.9% 0.022 252.894);
+  --color-slate-700:  oklch(92.9% 0.013 255.508);
+  --color-slate-800:  oklch(96.8% 0.007 247.896);
+  --color-slate-900:  oklch(98.4% 0.003 247.858);
+  --color-slate-950:  oklch(98.4% 0.003 247.858);
+}
+/* DARK-END */
+
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
@@ -11,22 +30,22 @@ body {
   @apply btn-base bg-teal-700 text-white hover:bg-teal-800;
 }
 @utility btn-secundario {
-  @apply btn-base border border-slate-300 bg-white text-slate-700 hover:bg-slate-100;
+  @apply btn-base border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:bg-slate-900;
 }
 @utility btn-perigo {
-  @apply btn-base border border-red-300 bg-white text-red-700 hover:bg-red-50;
+  @apply btn-base border border-red-300 bg-white text-red-700 hover:bg-red-50 dark:border-red-800 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950;
 }
 @utility btn-pequeno {
   @apply min-h-9 px-3 py-1.5;
 }
 @utility input {
-  @apply min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm;
+  @apply min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 sm:text-sm dark:bg-slate-900;
 }
 @utility card {
-  @apply rounded-xl border border-slate-200 bg-white p-4;
+  @apply rounded-xl border border-slate-200 bg-white p-4 dark:bg-slate-900;
 }
 @utility link {
-  @apply font-medium text-teal-700 underline underline-offset-2 hover:text-teal-900;
+  @apply font-medium text-teal-700 underline underline-offset-2 hover:text-teal-900 dark:text-teal-300 dark:hover:text-teal-200;
 }
 @utility progresso {
   @apply mt-1 block h-2 w-full overflow-hidden rounded-full border-0 bg-slate-200;

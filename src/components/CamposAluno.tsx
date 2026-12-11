@@ -1,7 +1,7 @@
 import type { Aluno } from '@/lib/tipos'
 import { Campo } from './ui'
 
-/** Dados pessoais + o que pode mudar no plano depois de criado. */
+/** Dados pessoais e duração padrão da aula. */
 export function CamposAluno({ aluno }: { aluno?: Aluno }) {
   return (
     <>

@@ -4,7 +4,7 @@ import { DIAS, diaDaSemana, formatarData, hoje } from '@/lib/regras'
 import { STATUS_AULA } from '@/lib/schemas'
 import type { Aula } from '@/lib/tipos'
 import { Formulario } from './Formulario'
-import { Campo, Expansivel, SeloAula } from './ui'
+import { Campo, Expansivel, SeloAula, SeloCurso } from './ui'
 
 function CamposDaAula({ aula, duracao = 90 }: { aula?: Aula; duracao?: number }) {
   return (
@@ -31,30 +31,22 @@ function CamposDaAula({ aula, duracao = 90 }: { aula?: Aula; duracao?: number })
   )
 }
 
-/** Formulário de nova aula: com aluno fixo ou escolhendo na lista. */
-export function NovaAula({
-  alunoId,
-  duracao,
-  alunos,
-}: {
-  alunoId?: string
-  duracao?: number
-  alunos?: { id: string; nome: string }[]
-}) {
+/** Formulário de nova aula. Cada opção é um curso de um aluno ("Ana — Cibersegurança"); com uma só, fica fixa. */
+export function NovaAula({ vinculos, duracao }: { vinculos: { id: string; rotulo: string }[]; duracao?: number }) {
   return (
     <Expansivel titulo="Nova aula" botao="btn">
       <Formulario acao={criarAula} limpar className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {alunoId ? (
-          <input type="hidden" name="aluno_id" value={alunoId} />
+        {vinculos.length === 1 ? (
+          <input type="hidden" name="vinculo_id" value={vinculos[0].id} />
         ) : (
-          <Campo rotulo="Aluno">
-            <select name="aluno_id" required className="input" defaultValue="">
+          <Campo rotulo="Aluno e curso">
+            <select name="vinculo_id" required className="input" defaultValue="">
               <option value="" disabled>
                 Escolha…
               </option>
-              {alunos?.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nome}
+              {vinculos.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.rotulo}
                 </option>
               ))}
             </select>
@@ -67,7 +59,7 @@ export function NovaAula({
   )
 }
 
-export function ItemAula({ aula, mostrarAluno }: { aula: Aula; mostrarAluno?: boolean }) {
+export function ItemAula({ aula, mostrarAluno, mostrarCurso }: { aula: Aula; mostrarAluno?: boolean; mostrarCurso?: boolean }) {
   const pendente = aula.status === 'agendada' || aula.status === 'reposicao'
   return (
     <li className="card space-y-2">
@@ -82,7 +74,10 @@ export function ItemAula({ aula, mostrarAluno }: { aula: Aula; mostrarAluno?: bo
             </Link>
           )}
         </div>
-        <SeloAula status={aula.status} />
+        <div className="flex flex-wrap items-center gap-1">
+          {mostrarCurso && aula.vinculos && <SeloCurso curso={aula.vinculos.cursos} />}
+          <SeloAula status={aula.status} />
+        </div>
       </div>
 
       {aula.materiais && aula.materiais.length > 0 && (
@@ -91,7 +86,11 @@ export function ItemAula({ aula, mostrarAluno }: { aula: Aula; mostrarAluno?: bo
           {aula.materiais.map((m, i) => (
             <span key={m.id}>
               {i > 0 && ', '}
-              <a href={`/materiais/${m.id}/download`} className="link">
+              <a
+                href={m.tipo === 'arquivo' ? `/materiais/${m.id}/download` : m.tipo === 'link' && m.url ? m.url : `/alunos/${aula.aluno_id}?aba=materiais`}
+                {...(m.tipo === 'link' ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                className="link"
+              >
                 {m.titulo}
               </a>
             </span>
@@ -101,20 +100,25 @@ export function ItemAula({ aula, mostrarAluno }: { aula: Aula; mostrarAluno?: bo
 
       <div className="flex flex-wrap items-start gap-2">
         {pendente && (
-          <>
-            <Formulario acao={alterarStatusAula}>
-              <input type="hidden" name="id" value={aula.id} />
-              <button name="status" value="dada" className="btn btn-pequeno">
-                Marcar como dada
-              </button>
-            </Formulario>
-            <Formulario acao={alterarStatusAula} confirmar="Cancelar esta aula?">
-              <input type="hidden" name="id" value={aula.id} />
-              <button name="status" value="cancelada" className="btn-secundario btn-pequeno">
-                Cancelar aula
-              </button>
-            </Formulario>
-          </>
+          <Formulario acao={alterarStatusAula}>
+            <input type="hidden" name="id" value={aula.id} />
+            <button name="status" value="dada" className="btn btn-pequeno">
+              Marcar como dada
+            </button>
+          </Formulario>
+        )}
+        {/* Excluir é a ação principal para tirar uma aula; cancelar mantém o registro no histórico */}
+        <Formulario acao={excluirAula} confirmar="Excluir esta aula? Isso não pode ser desfeito.">
+          <input type="hidden" name="id" value={aula.id} />
+          <button className="btn-perigo btn-pequeno">Excluir</button>
+        </Formulario>
+        {pendente && (
+          <Formulario acao={alterarStatusAula} confirmar="Cancelar esta aula? Ela continua no histórico como cancelada.">
+            <input type="hidden" name="id" value={aula.id} />
+            <button name="status" value="cancelada" className="btn-secundario btn-pequeno">
+              Cancelar aula
+            </button>
+          </Formulario>
         )}
         <Expansivel titulo="Editar" botao="btn-secundario btn-pequeno">
           <Formulario
@@ -125,10 +129,6 @@ export function ItemAula({ aula, mostrarAluno }: { aula: Aula; mostrarAluno?: bo
             <input type="hidden" name="id" value={aula.id} />
             <CamposDaAula aula={aula} />
             <button className="btn">Salvar</button>
-          </Formulario>
-          <Formulario acao={excluirAula} confirmar="Excluir esta aula? Isso não pode ser desfeito." className="mt-3">
-            <input type="hidden" name="id" value={aula.id} />
-            <button className="btn-perigo btn-pequeno">Excluir aula</button>
           </Formulario>
         </Expansivel>
       </div>

@@ -2,12 +2,14 @@ import { z } from 'zod'
 
 const id = z.uuid('Registro inválido.')
 const idOpcional = z.union([z.literal('').transform(() => null), id]).default(null)
-const textoOpcional = z
-  .string()
-  .trim()
-  .max(2000, 'Texto muito longo (máximo de 2000 caracteres).')
-  .transform((v) => v || null)
-  .default(null)
+const texto = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Texto muito longo (máximo de ${max} caracteres).`)
+    .transform((v) => v || null)
+    .default(null)
+const textoOpcional = texto(2000)
 const data = (campo: string) => z.iso.date(`Informe ${campo}.`)
 const horario = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'Informe o horário.')
 const numero = (mensagem: string, min: number, max: number) =>
@@ -22,29 +24,75 @@ export const loginSchema = z.object({
   senha: z.string().min(1, 'Informe a senha.'),
 })
 
+// ---------------------------------------------------------------- Alunos e vínculos
 const dadosDoAluno = {
   nome: z.string().trim().min(1, 'Informe o nome.').max(120, 'Nome muito longo.'),
   telefone: textoOpcional,
   email: z.union([z.literal('').transform(() => null), z.email('E-mail inválido.')]).default(null),
   observacoes: textoOpcional,
   duracao_min: duracao,
-  total_aulas: totalAulas,
 }
 
-export const novoAlunoSchema = z.object({
-  ...dadosDoAluno,
-  valor_mensal: dinheiro,
-  quantidade_meses: inteiro('A quantidade de meses deve ficar entre 1 e 60.', 1, 60),
+/** Curso do aluno: preço combinado, parcelas, início e número de aulas. */
+const dadosDoVinculo = {
+  curso_id: idOpcional,
   data_inicio: data('a data de início'),
-})
+  valor_total: dinheiro,
+  num_parcelas: inteiro('O número de parcelas deve ficar entre 1 e 60.', 1, 60),
+  total_aulas: totalAulas,
+  copiar_plano: z
+    .string()
+    .optional()
+    .transform((v) => v === 'on'),
+}
 
+export const novoAlunoSchema = z.object({ ...dadosDoAluno, ...dadosDoVinculo })
 export const editarAlunoSchema = z.object({ id, ...dadosDoAluno })
 export const statusAlunoSchema = z.object({ id, status: z.enum(['ativo', 'encerrado']) })
 export const idSchema = z.object({ id })
 
+export const vinculoSchema = z.object({ aluno_id: id, ...dadosDoVinculo })
+export const editarVinculoSchema = z.object({ id, total_aulas: totalAulas })
+
+// ---------------------------------------------------------------- Cursos e plano de aulas
+export const CORES_CURSO = {
+  amarela: 'Amarela',
+  'verde-azulada': 'Verde-azulada',
+  laranja: 'Laranja',
+  creme: 'Creme',
+} as const
+
+export const cursoSchema = z.object({
+  nome: z.string().trim().min(1, 'Informe o nome do curso.').max(120, 'Nome muito longo.'),
+  descricao: textoOpcional,
+  duracao_aulas: inteiro('Informe a duração em aulas (1 a 500).', 1, 500),
+  horas_totais: numero('Informe as horas totais.', 0.01, 9999),
+  valor_total: numero('Informe o valor total do curso.', 0.01, 99_999_999),
+  parcelas: inteiro('Informe o número de parcelas (1 a 60).', 1, 60),
+  cor: z.enum(Object.keys(CORES_CURSO) as [keyof typeof CORES_CURSO], 'Escolha a cor do selo.'),
+  ordem: inteiro('A ordem deve ser um número inteiro.', 0, 9999),
+})
+export const editarCursoSchema = cursoSchema.extend({ id })
+export const ativoCursoSchema = z.object({ id, ativo: z.enum(['sim', 'nao']).transform((v) => v === 'sim') })
+
+const aulaDoPlano = {
+  numero: inteiro('O número da aula deve ficar entre 1 e 500.', 1, 500),
+  titulo: z.string().trim().min(1, 'Informe o título da aula.').max(160, 'Título muito longo.'),
+  objetivo: texto(2000),
+  conteudo: texto(20000),
+  exercicio: texto(20000),
+  tarefa: texto(20000),
+}
+export const aulaModeloSchema = z.object({ curso_id: id, ...aulaDoPlano })
+export const planoAulaSchema = z.object({ vinculo_id: id, ...aulaDoPlano })
+export const editarAulaDoPlanoSchema = z.object({ id, ...aulaDoPlano })
+export const copiarPlanoSchema = z.object({ vinculo_id: id })
+
+// ---------------------------------------------------------------- Parcelas
 export const parcelaSchema = z.object({ id, valor: dinheiro, vencimento: data('o vencimento') })
 export const pagamentoSchema = z.object({ id, data_pagamento: data('a data do pagamento') })
 
+// ---------------------------------------------------------------- Aulas
 export const STATUS_AULA = {
   agendada: 'Agendada',
   dada: 'Dada',
@@ -54,21 +102,22 @@ export const STATUS_AULA = {
 const statusAula = z.enum(['agendada', 'dada', 'cancelada', 'reposicao'], 'Status inválido.')
 
 export const aulaSchema = z.object({
-  aluno_id: z.uuid('Escolha o aluno.'),
+  vinculo_id: z.uuid('Escolha o aluno.'),
   data: data('a data'),
   horario,
   duracao_min: duracao,
   status: statusAula,
 })
-export const editarAulaSchema = aulaSchema.omit({ aluno_id: true }).extend({ id })
+export const editarAulaSchema = aulaSchema.omit({ vinculo_id: true }).extend({ id })
 export const statusAulaSchema = z.object({ id, status: statusAula })
 export const loteSchema = z.object({
-  aluno_id: id,
+  vinculo_id: id,
   dia: inteiro('Escolha o dia da semana.', 0, 6),
   inicio: data('a data de início'),
   horario,
 })
 
+// ---------------------------------------------------------------- Horas extras
 export const horaExtraSchema = z.object({
   aluno_id: id,
   data: data('a data'),
@@ -78,14 +127,23 @@ export const horaExtraSchema = z.object({
 })
 export const cobradaSchema = z.object({ id, cobrada: z.enum(['sim', 'nao']).transform((v) => v === 'sim') })
 
+// ---------------------------------------------------------------- Pastas e materiais
 const nomePasta = z.string().trim().min(1, 'Informe o nome da pasta.').max(80, 'Nome muito longo.')
 export const pastaSchema = z.object({ aluno_id: id, nome: nomePasta })
 export const renomearPastaSchema = z.object({ id, nome: nomePasta })
 
-export const materialSchema = z.object({
+const dadosDoMaterial = {
   titulo: z.string().trim().min(1, 'Informe o título.').max(160, 'Título muito longo.'),
   descricao: textoOpcional,
   pasta_id: idOpcional,
   aula_id: idOpcional,
-})
-export const editarMaterialSchema = materialSchema.extend({ id })
+}
+const url = z
+  .url({ protocol: /^https?$/, error: 'Informe um link válido, começando com http:// ou https://.' })
+  .max(2000, 'Link muito longo.')
+const textoDaNota = z.string().trim().min(1, 'Escreva o texto da nota.').max(20000, 'Nota muito longa.')
+
+export const materialSchema = z.object(dadosDoMaterial) // arquivos (validados no navegador)
+export const linkSchema = z.object({ aluno_id: id, ...dadosDoMaterial, url })
+export const notaSchema = z.object({ aluno_id: id, ...dadosDoMaterial, texto: textoDaNota })
+export const editarMaterialSchema = z.object({ id, ...dadosDoMaterial, url: url.optional(), texto: textoDaNota.optional() })

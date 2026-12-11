@@ -18,7 +18,7 @@ export default async function Agenda({
   const anteriores = periodo === 'anteriores'
 
   const db = await criarCliente()
-  let consulta = db.from('aulas').select('*, alunos(nome), materiais(id, titulo)')
+  let consulta = db.from('aulas').select('*, alunos(nome), materiais(id, titulo, tipo, url), vinculos(cursos(nome, cor))')
   if (calendario) consulta = consulta.gte('data', semana).lte('data', somarDias(semana, 6))
   else if (anteriores) consulta = consulta.lt('data', agora)
   else consulta = consulta.gte('data', agora)
@@ -28,10 +28,18 @@ export default async function Agenda({
       .order('data', { ascending: calendario || !anteriores })
       .order('horario')
       .limit(100),
-    db.from('alunos').select('id, nome').eq('status', 'ativo').order('nome'),
+    // cada curso de cada aluno ativo; "Aluno — Curso" só quando precisa distinguir
+    db
+      .from('vinculos')
+      .select('id, cursos(nome), alunos!inner(nome)')
+      .eq('alunos.status', 'ativo')
+      .order('nome', { referencedTable: 'alunos' }),
   ])
   const aulas = exigir<Aula[]>(respAulas)
-  const alunos = exigir<{ id: string; nome: string }[]>(respAlunos)
+  const vinculos = exigir<{ id: string; cursos: { nome: string } | null; alunos: { nome: string } }[]>(respAlunos).map((v) => ({
+    id: v.id,
+    rotulo: `${v.alunos.nome} — ${v.cursos?.nome ?? 'Plano personalizado'}`,
+  }))
   const aba = (ativa: boolean) => `btn-pequeno ${ativa ? 'btn' : 'btn-secundario'}`
 
   return (
@@ -48,7 +56,7 @@ export default async function Agenda({
         </div>
       </div>
 
-      <NovaAula alunos={alunos} />
+      <NovaAula vinculos={vinculos} />
 
       {calendario ? (
         <>
@@ -107,7 +115,7 @@ export default async function Agenda({
           ) : (
             <ul className="space-y-3">
               {aulas.map((a) => (
-                <ItemAula key={a.id} aula={a} mostrarAluno />
+                <ItemAula key={a.id} aula={a} mostrarAluno mostrarCurso />
               ))}
             </ul>
           )}

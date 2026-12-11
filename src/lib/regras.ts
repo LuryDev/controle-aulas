@@ -35,6 +35,48 @@ export function datasSemanais(inicio: string, dia: number, quantidade: number, o
   return datas
 }
 
+/**
+ * Aulas semanais do lote. Sempre nascem "agendada" e nunca antes do início do curso do aluno.
+ * Devolve erro (texto) ou as linhas prontas para inserir.
+ */
+export function planejarLote(p: {
+  alunoId: string
+  vinculoId: string
+  duracaoMin: number
+  horario: string
+  dia: number
+  inicio: string
+  inicioDoCurso: string
+  faltam: number
+  ocupadas: Set<string>
+}) {
+  if (p.faltam <= 0) return { erro: 'O plano já está completo: não há aulas a gerar.' }
+  if (p.inicio < p.inicioDoCurso)
+    return { erro: `O curso começa em ${formatarData(p.inicioDoCurso)}. Escolha uma data a partir dela.` }
+  const aulas = datasSemanais(p.inicio, p.dia, p.faltam, p.ocupadas).map((data) => ({
+    aluno_id: p.alunoId,
+    vinculo_id: p.vinculoId,
+    data,
+    horario: p.horario,
+    duracao_min: p.duracaoMin,
+    status: 'agendada' as const,
+  }))
+  return { aulas }
+}
+
+export const somarMeses = (mes: string, n: number) => {
+  const [ano, m] = mes.split('-').map(Number)
+  const d = new Date(Date.UTC(ano, m - 1 + n, 1))
+  return d.toISOString().slice(0, 7)
+}
+
+/** Faixa "mín–máx" de um conjunto de valores ("9–18 h", "R$ 270 – R$ 810"). */
+export function faixa(valores: number[], formatar: (v: number) => string) {
+  if (!valores.length) return '—'
+  const [min, max] = [Math.min(...valores), Math.max(...valores)]
+  return min === max ? formatar(min) : `${formatar(min)} a ${formatar(max)}`
+}
+
 export const parcelaAtrasada = (p: { status: string; vencimento: string }, referencia = hoje()) =>
   p.status === 'pendente' && p.vencimento < referencia
 
