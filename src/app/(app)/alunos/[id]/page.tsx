@@ -37,6 +37,7 @@ async function Cabecalho({ id }: { id: string }) {
       </p>
       {aluno.observacoes && <p className="text-sm whitespace-pre-wrap">{aluno.observacoes}</p>}
 
+      {vinculos.length === 0 && <p className="text-sm text-slate-500">Sem curso cadastrado: nada de parcelas nem aulas por enquanto.</p>}
       <div className="space-y-3">
         {vinculos.map((v) => (
           <div key={v.id} className="space-y-2 rounded-lg border border-slate-200 p-3">

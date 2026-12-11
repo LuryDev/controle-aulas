@@ -1,5 +1,5 @@
 import { Formulario } from '@/components/Formulario'
-import { Campo, Expansivel, Selo, SeloCurso } from '@/components/ui'
+import { Campo, Expansivel, Selo, SeloCurso, Vazio } from '@/components/ui'
 import { editarParcela, estornarParcela, pagarParcela } from '@/lib/acoes'
 import { formatarData, hoje, moeda, parcelaAtrasada, somar } from '@/lib/regras'
 import { criarCliente, exigir } from '@/lib/supabase/server'
@@ -13,6 +13,8 @@ export async function AbaParcelas({ aluno, vinculos }: { aluno: Aluno; vinculos:
   const agora = hoje()
   const total = (lista: Parcela[], status: Parcela['status']) =>
     somar(lista.filter((p) => p.status === status).map((p) => p.valor))
+
+  if (vinculos.length === 0) return <Vazio>Sem curso, sem parcelas. Adicione um curso ao aluno para gerar as parcelas.</Vazio>
 
   return (
     <>

@@ -85,6 +85,12 @@ async function criarVinculo(db: Cliente, alunoId: string, { copiar_plano, ...dad
 }
 
 export async function criarAluno(form: FormData) {
+  if (form.get('sem_plano') === 'on')
+    return executar(s.soAlunoSchema, form, async (dados, db) => {
+      const aluno = await db.from('alunos').insert(dados).select('id').single()
+      if (aluno.error) return falha(aluno.error)
+      return { ok: 'Aluno cadastrado, sem curso. Adicione um curso quando quiser.', irPara: `/alunos/${aluno.data.id}` }
+    })
   return executar(s.novoAlunoSchema, form, async (dados, db) => {
     const { nome, telefone, email, observacoes, duracao_min, ...vinculo } = dados
     const aluno = await db.from('alunos').insert({ nome, telefone, email, observacoes, duracao_min }).select('id').single()

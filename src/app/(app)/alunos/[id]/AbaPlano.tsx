@@ -1,6 +1,6 @@
 import { CamposAulaPlano, ListaPlano } from '@/components/PlanoDeAulas'
 import { Formulario } from '@/components/Formulario'
-import { Expansivel, SeloCurso } from '@/components/ui'
+import { Expansivel, SeloCurso, Vazio } from '@/components/ui'
 import { copiarPlano, criarAulaDoPlano, editarAulaDoPlano, excluirAulaDoPlano } from '@/lib/acoes'
 import { criarCliente, exigir } from '@/lib/supabase/server'
 import type { Aluno, AulaModelo, Vinculo } from '@/lib/tipos'
@@ -17,6 +17,8 @@ export async function AbaPlano({ aluno, vinculos }: { aluno: Aluno; vinculos: Vi
       .eq('aluno_id', aluno.id)
       .order('numero'),
   )
+
+  if (vinculos.length === 0) return <Vazio>Adicione um curso ao aluno para montar o plano de aulas.</Vazio>
 
   return (
     <>

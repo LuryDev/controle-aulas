@@ -20,6 +20,8 @@ export async function AbaAulas({ aluno, vinculos }: { aluno: Aluno; vinculos: Vi
   const varios = vinculos.length > 1
   const agora = hoje()
 
+  if (vinculos.length === 0) return <Vazio>Adicione um curso ao aluno para poder registrar aulas.</Vazio>
+
   return (
     <>
       <div className="flex flex-wrap items-start gap-2">

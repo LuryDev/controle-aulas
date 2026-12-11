@@ -77,7 +77,11 @@ export default async function Alunos({
                   ))}
                 </div>
                 {a.telefone && <p className="text-sm text-slate-600">{a.telefone}</p>}
-                <Progresso dadas={a.aulas[0]?.count ?? 0} total={a.vinculos.reduce((s, v) => s + v.total_aulas, 0)} />
+                {a.vinculos.length > 0 ? (
+                  <Progresso dadas={a.aulas[0]?.count ?? 0} total={a.vinculos.reduce((s, v) => s + v.total_aulas, 0)} />
+                ) : (
+                  <p className="text-sm text-slate-500">Sem curso cadastrado</p>
+                )}
               </Link>
             </li>
           ))}

@@ -8,7 +8,8 @@ import { Campo } from './ui'
 export type CursoOpcao = Pick<Curso, 'id' | 'nome' | 'duracao_aulas' | 'valor_total' | 'parcelas'>
 
 /** Curso do aluno. Escolher um curso do catálogo preenche valor, parcelas e aulas, que continuam editáveis. */
-export function CamposVinculo({ cursos, dataInicio }: { cursos: CursoOpcao[]; dataInicio: string }) {
+export function CamposVinculo({ cursos, dataInicio, opcional }: { cursos: CursoOpcao[]; dataInicio: string; opcional?: boolean }) {
+  const [semPlano, setSemPlano] = useState(false)
   const [cursoId, setCursoId] = useState('')
   const [valor, setValor] = useState('')
   const [parcelas, setParcelas] = useState('1')
@@ -26,6 +27,14 @@ export function CamposVinculo({ cursos, dataInicio }: { cursos: CursoOpcao[]; da
 
   return (
     <>
+      {opcional && (
+        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" name="sem_plano" checked={semPlano} onChange={(e) => setSemPlano(e.target.checked)} /> Cadastrar só o aluno, sem
+          curso, parcelas nem aulas por enquanto
+        </label>
+      )}
+      {!semPlano && (
+        <>
       <Campo rotulo="Curso" className="sm:col-span-2">
         <select name="curso_id" value={cursoId} onChange={(e) => escolher(e.target.value)} className="input">
           <option value="">Sem curso do catálogo (plano personalizado)</option>
@@ -57,6 +66,8 @@ export function CamposVinculo({ cursos, dataInicio }: { cursos: CursoOpcao[]; da
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="copiar_plano" defaultChecked /> Copiar o plano de aulas do curso para este aluno (pode ser editado sem mexer no modelo)
         </label>
+      )}
+        </>
       )}
     </>
   )

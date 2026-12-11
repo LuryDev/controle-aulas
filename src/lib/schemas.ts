@@ -46,6 +46,8 @@ const dadosDoVinculo = {
     .transform((v) => v === 'on'),
 }
 
+/** Cadastro só do aluno, sem curso, parcelas nem aulas (o curso pode ser adicionado depois). */
+export const soAlunoSchema = z.object(dadosDoAluno)
 export const novoAlunoSchema = z.object({ ...dadosDoAluno, ...dadosDoVinculo })
 export const editarAlunoSchema = z.object({ id, ...dadosDoAluno })
 export const statusAlunoSchema = z.object({ id, status: z.enum(['ativo', 'encerrado']) })

@@ -72,6 +72,12 @@ test('formulários: campos vazios e valores inválidos são recusados em portugu
   assert.equal(material.aula_id, null)
 })
 
+test('cadastro só do aluno não exige curso nem plano', () => {
+  const ok = s.soAlunoSchema.parse({ nome: ' Bia ', telefone: '', email: '', observacoes: '', duracao_min: '90' })
+  assert.equal(ok.nome, 'Bia')
+  assert.equal(s.soAlunoSchema.safeParse({ nome: '', duracao_min: '90' }).success, false)
+})
+
 test('lote: sempre "agendada" e nunca antes do início do curso', () => {
   const base = { alunoId: 'a', vinculoId: 'v', duracaoMin: 90, horario: '14:00', dia: 5, faltam: 3, ocupadas: new Set<string>() }
   // caso real: curso começa em 18/12 e a professora tentou gerar a partir de 12/12

@@ -17,7 +17,7 @@ export default async function NovoAluno() {
       <Formulario acao={criarAluno} className="card grid gap-3 sm:grid-cols-2">
         <CamposAluno />
         <h2 className="mt-2 font-semibold sm:col-span-2">Curso e plano de pagamento</h2>
-        <CamposVinculo cursos={cursos} dataInicio={hoje()} />
+        <CamposVinculo cursos={cursos} dataInicio={hoje()} opcional />
         <div className="flex gap-2 sm:col-span-2">
           <button className="btn">Cadastrar</button>
           <Link href="/alunos" className="btn-secundario">
