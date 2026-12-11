@@ -1,20 +1,13 @@
-// Roda supabase/schema.sql e seed.sql num Postgres em memória, com o mínimo de auth/storage do Supabase.
-import { PGlite } from '@electric-sql/pglite'
-import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm'
+// Roda supabase/schema.sql (a base antiga, sem as migrações) num Postgres em memória.
+import type { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
-
-const DONA = '00000000-0000-0000-0000-000000000001'
-const INTRUSO = '00000000-0000-0000-0000-000000000002'
-const sql = (arquivo: string) => readFileSync(new URL(`../supabase/${arquivo}`, import.meta.url), 'utf8')
+import { criarBanco, como as comoUsuario, DONA, INTRUSO, sql } from './banco.ts'
 
 let db: PGlite
 const linhas = async <T = Record<string, unknown>>(q: string, p?: unknown[]) => (await db.query<T>(q, p)).rows
 
-async function como(usuario: string, papel = 'authenticated') {
-  await db.exec(`reset role; set request.jwt.sub = '${usuario}'; set role ${papel};`)
-}
+const como = (usuario: string, papel?: string) => comoUsuario(db, usuario, papel)
 
 async function novoAluno(nome: string, inicio = '2026-01-31', meses = 3) {
   const [{ id }] = await linhas<{ id: string }>(
@@ -26,24 +19,9 @@ async function novoAluno(nome: string, inicio = '2026-01-31', meses = 3) {
 }
 
 before(async () => {
-  db = new PGlite({ extensions: { pg_trgm } })
-  await db.exec(`
-    create role anon; create role authenticated;
-    create schema auth; create schema storage;
-    create table auth.users (id uuid primary key, email text);
-    create function auth.uid() returns uuid language sql stable as
-      $$ select nullif(current_setting('request.jwt.sub', true), '')::uuid $$;
-    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-    create table storage.objects (bucket_id text, name text);
-    alter table storage.objects enable row level security;
-    create function storage.foldername(name text) returns text[] language sql immutable as
-      $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
-    grant usage on schema public, auth, storage to anon, authenticated;
-    grant all on storage.objects to anon, authenticated;
-    insert into auth.users values ('${DONA}', 'dona@example.com'), ('${INTRUSO}', 'x@example.com');
-  `)
-  await db.exec(sql('schema.sql'))
-  await db.exec(sql('schema.sql')) // precisa poder rodar de novo
+  db = await criarBanco()
+  await db.exec(sql('supabase/schema.sql'))
+  await db.exec(sql('supabase/schema.sql')) // precisa poder rodar de novo
   await db.exec(`insert into acesso values ('${DONA}')`)
   await como(DONA)
 })
@@ -118,11 +96,3 @@ test('só o usuário liberado lê e grava, inclusive no Storage', async () => {
   await como(DONA)
 })
 
-test('seed opcional roda e os comandos de limpeza comentados funcionam', async () => {
-  await db.exec('reset role')
-  const seed = sql('seed.sql')
-  await db.exec(seed)
-  const limpeza = seed.slice(seed.indexOf('-- Para apagar')).split('\n').slice(1)
-  await db.exec(limpeza.map((l) => l.replace(/^-- ?/, '')).join('\n'))
-  assert.equal((await linhas(`select 1 from alunos where nome like '[TESTE]%'`)).length, 0)
-})
