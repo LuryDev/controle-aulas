@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { CamposCurso, FaixaCurso } from '@/components/Curso'
 import { Formulario } from '@/components/Formulario'
-import { CamposAulaPlano, ListaPlano } from '@/components/PlanoDeAulas'
+import { CamposAulaPlano, ListaPlano, Propagar } from '@/components/PlanoDeAulas'
 import { Expansivel, Selo, SeloCurso } from '@/components/ui'
 import {
   alternarCurso,
@@ -72,15 +72,17 @@ export default async function DetalheCurso({ params }: { params: Promise<{ id: s
         <h2 className="text-lg font-semibold">Plano de aulas (modelo)</h2>
         <p className="text-sm text-slate-600">
           Ao matricular um aluno você pode copiar este plano para ele; a cópia é editável sem alterar o modelo.
+          Ao mexer aqui, você escolhe se vale só para novos alunos ou também para quem já recebeu a cópia.
         </p>
         <Expansivel titulo="Adicionar aula ao modelo" botao="btn btn-pequeno">
           <Formulario acao={criarAulaModelo} limpar className="grid gap-3 sm:grid-cols-4">
             <input type="hidden" name="curso_id" value={c.id} />
             <CamposAulaPlano numero={(modelo.at(-1)?.numero ?? 0) + 1} />
+            <Propagar />
             <button className="btn sm:col-span-4 sm:justify-self-start">Adicionar</button>
           </Formulario>
         </Expansivel>
-        <ListaPlano aulas={modelo} editar={editarAulaModelo} excluir={excluirAulaModelo} />
+        <ListaPlano aulas={modelo} editar={editarAulaModelo} excluir={excluirAulaModelo} base />
       </section>
     </>
   )

@@ -26,16 +26,25 @@ Rode no **SQL Editor do Supabase**, um arquivo por vez, em `supabase/migrations/
 | 3 | `0003_materiais_tipos.up.sql` | `0003_materiais_tipos.down.sql` | `materiais` ganha `tipo` (arquivo/link/nota), `url`, `texto` |
 | 4 | `0004_indices.up.sql` | `0004_indices.down.sql` | índices novos |
 | 5 | `0005_vinculo_sem_data.up.sql` | `0005_vinculo_sem_data.down.sql` | o curso do aluno pode ser cadastrado **sem data de início**; as parcelas são geradas quando a data for definida |
+| 6 | `0006_plano_base.up.sql` | `0006_plano_base.down.sql` | cadastra as aulas-modelo (só títulos) dos 6 cursos, acrescenta "(básico)" em Back-end, Ciência de dados e Multiplataforma e liga cada cópia de aluno à aula-modelo de origem |
 
 - **Nenhum dado é apagado** pelos `up`. As colunas antigas de plano em `alunos` ficam (apenas deixam de ser obrigatórias).
-- **Para desfazer**, rode os `down` na ordem **inversa** (4, 3, 2, 1). Atenção: o `down` da 0003 **apaga links e notas** (a tabela antiga só guarda arquivos); o da 0002 volta o plano para `alunos` usando o primeiro vínculo de cada aluno e **perde vínculos extras, o curso escolhido e o plano individual**. **Cada `up` deve rodar uma única vez** (rodar de novo dá erro de "já existe"). O `supabase/aplicar-tudo.sql` junta os 5 `up` e serve só para banco novo ou ainda sem nenhuma migração; quem já rodou parte deve rodar só os arquivos que faltam.
-- Projeto novo (sem dados): rode `supabase/schema.sql` e depois os cinco `up`.
+- **Para desfazer**, rode os `down` na ordem **inversa** (4, 3, 2, 1). Atenção: o `down` da 0003 **apaga links e notas** (a tabela antiga só guarda arquivos); o da 0002 volta o plano para `alunos` usando o primeiro vínculo de cada aluno e **perde vínculos extras, o curso escolhido e o plano individual**. **Cada `up` deve rodar uma única vez** (rodar de novo dá erro de "já existe"). O `supabase/aplicar-tudo.sql` junta os 6 `up` e serve só para banco novo ou ainda sem nenhuma migração; quem já rodou parte deve rodar só os arquivos que faltam.
+- Projeto novo (sem dados): rode `supabase/schema.sql` e depois os seis `up`.
 - **Faça um backup antes** (Table Editor → Export, ou plano pago).
 - Os `up`/`down` foram testados com dados antigos num Postgres em memória: aplicar → conferir dados → desfazer → conferir estrutura → aplicar de novo (`tests/migracoes.test.ts`).
 
 ### Ordem de publicação
 
-1. Faça backup. 2. Rode as 5 migrações. 3. Só então faça o deploy (`git push`). O site antigo **não** cria aluno nem aula depois da migração 0002, e o novo **não** funciona antes dela.
+1. Faça backup. 2. Rode as 6 migrações. 3. Só então faça o deploy (`git push`). O site antigo **não** cria aluno nem aula depois da migração 0002, e o novo **não** funciona antes dela.
+
+### Plano base: como a edição se propaga
+
+Em **Cursos → curso → Plano de aulas (modelo)**, ao adicionar, editar ou excluir uma aula você escolhe:
+- **Só para novos alunos** (padrão): mexe só no modelo; as cópias dos alunos ficam como estão.
+- **Também para alunos que já receberam o plano**: aplica nas cópias ligadas àquela aula. Na edição, **sobrescreve** o que foi alterado naquela aula do aluno; na inclusão, só entra para quem já tem cópia do plano; na exclusão, apaga a aula das cópias.
+
+Vale só para cópias feitas pelo sistema (as de antes da 0006 são ligadas ao modelo pelo mesmo curso, número e título). O plano base traz só os **títulos**; objetivo, conteúdo, exercício e tarefa ficam em branco para você preencher.
 
 ## Desempenho (antes × depois)
 

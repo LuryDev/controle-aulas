@@ -56,8 +56,6 @@ test('catálogo: seis cursos com parcela e valor por hora calculados', async () 
     `select nome, valor_parcela::float, valor_hora::float from cursos order by ordem`)
   assert.equal(cursos.length, 6)
   assert.deepEqual(cursos.map((c) => [c.valor_parcela, c.valor_hora]), [[150, 25], [135, 30], [200, 33.33], [240, 40], [240, 40], [270, 45]])
-  await db.exec('reset role') // rodar de novo não duplica
-  await db.exec(sql(migracoes('up')[0]))
   assert.equal((await linhas('select 1 from cursos')).length, 6)
 })
 
@@ -91,6 +89,23 @@ test('proteções: vínculo com pagamento, curso em uso e vínculo de outro alun
   const [{ status }] = await linhas<{ status: string }>(
     `insert into aulas (aluno_id, vinculo_id, data, horario) select $1, id, '2026-11-02', '10:00' from vinculos where aluno_id = $1 limit 1 returning status`, [bia])
   assert.equal(status, 'agendada') // aula nova nasce agendada
+})
+
+test('plano base: 62 aulas-modelo, nomes "(básico)" e cópias antigas ligadas ao modelo', async () => {
+  const cursos = await linhas<{ nome: string; n: number }>(
+    `select c.nome, count(m.id)::int n from cursos c left join curso_aulas m on m.curso_id = c.id group by c.id order by c.ordem`)
+  assert.deepEqual(cursos.map((c) => c.n), [8, 6, 12, 12, 12, 12])
+  assert.deepEqual(cursos.slice(3).map((c) => c.nome), ['Back-end com Python (básico)', 'Ciência de dados (básico)', 'Desenvolvimento multiplataforma (básico)'])
+
+  // cópia feita antes da 0006 (sem modelo_id): rodar de novo liga ao modelo, sem duplicar nada
+  const [{ id: curso }] = await linhas<{ id: string }>(`select id from cursos where ordem = 1`)
+  const [{ id: vinculo }] = await linhas<{ id: string }>(
+    `insert into vinculos (aluno_id, curso_id, data_inicio, valor_total, num_parcelas, total_aulas) values ($1, $2, '2027-05-01', 300, 2, 8) returning id`, [bia, curso])
+  await db.query(`insert into plano_aulas (aluno_id, vinculo_id, numero, titulo) select $1, $2, numero, titulo from curso_aulas where curso_id = $3 and numero = 1`, [bia, vinculo, curso])
+  await db.exec(sql(migracoes('up')[5]))
+  assert.equal((await linhas(`select 1 from plano_aulas where vinculo_id = $1 and modelo_id is not null`, [vinculo])).length, 1)
+  assert.equal((await linhas('select 1 from curso_aulas')).length, 62)
+  await db.query('delete from vinculos where id = $1', [vinculo])
 })
 
 test('curso sem data de início: sem parcelas até a data ser definida', async () => {

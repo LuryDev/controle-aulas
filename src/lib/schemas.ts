@@ -87,7 +87,11 @@ const aulaDoPlano = {
   exercicio: texto(20000),
   tarefa: texto(20000),
 }
-export const aulaModeloSchema = z.object({ curso_id: id, ...aulaDoPlano })
+// ao mexer no plano base: vale só para novos alunos ou também para quem já recebeu cópia
+const propagar = z.enum(['novos', 'todos']).default('novos')
+export const aulaModeloSchema = z.object({ curso_id: id, ...aulaDoPlano, propagar })
+export const editarAulaModeloSchema = z.object({ id, ...aulaDoPlano, propagar })
+export const excluirAulaModeloSchema = z.object({ id, propagar })
 export const planoAulaSchema = z.object({ vinculo_id: id, ...aulaDoPlano })
 export const editarAulaDoPlanoSchema = z.object({ id, ...aulaDoPlano })
 export const copiarPlanoSchema = z.object({ vinculo_id: id })

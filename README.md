@@ -9,7 +9,7 @@ Next.js (App Router) + TypeScript + Tailwind CSS + Supabase (Postgres, Auth, Sto
 1. Em [supabase.com](https://supabase.com), crie um projeto. Região recomendada: **South America (São Paulo)**.
 2. Abra **SQL Editor → New query**, cole todo o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique em **Run**.
    O arquivo cria as tabelas, as regras, o RLS, o bucket privado `materiais` e as políticas do Storage.
-   Em seguida, rode **na ordem** os arquivos `supabase/migrations/000N_*.up.sql` (cursos, vínculos, tipos de material, índices). Veja o [LEIA-ME](LEIA-ME.md).
+   Em seguida, rode **na ordem** os arquivos `supabase/migrations/000N_*.up.sql` (cursos, vínculos, tipos de material, índices, plano base). Veja o [LEIA-ME](LEIA-ME.md).
 3. Em **Authentication → Sign In / Providers**, **desligue "Allow new users to sign up"**. Não há cadastro público.
 4. Em **Authentication → Users → Add user → Create new user**, informe seu e-mail e uma senha forte e marque **Auto Confirm User**.
 5. De volta ao **SQL Editor**, libere esse usuário (troque o e-mail):

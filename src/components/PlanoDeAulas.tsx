@@ -30,6 +30,18 @@ export function CamposAulaPlano({ aula, numero }: { aula?: AulaModelo; numero?: 
   )
 }
 
+/** Escolha ao mexer no plano base: só novos alunos ou também quem já recebeu a cópia. */
+export function Propagar({ className = 'sm:col-span-4' }: { className?: string }) {
+  return (
+    <Campo rotulo="Aplicar a" className={className}>
+      <select name="propagar" defaultValue="novos" className="input">
+        <option value="novos">Só para novos alunos</option>
+        <option value="todos">Também para alunos que já receberam este plano (sobrescreve a aula deles)</option>
+      </select>
+    </Campo>
+  )
+}
+
 const SECOES = [
   ['conteudo', 'Conteúdo'],
   ['exercicio', 'Exercício'],
@@ -37,7 +49,18 @@ const SECOES = [
 ] as const
 
 /** Lista de aulas de um plano (modelo do curso ou plano do aluno), com editar e excluir. */
-export function ListaPlano({ aulas, editar, excluir }: { aulas: AulaModelo[]; editar: Acao; excluir: Acao }) {
+export function ListaPlano({
+  aulas,
+  editar,
+  excluir,
+  base,
+}: {
+  aulas: AulaModelo[]
+  editar: Acao
+  excluir: Acao
+  /** plano base do curso: pergunta se a mudança vale também para os alunos atuais */
+  base?: boolean
+}) {
   if (!aulas.length) return <Vazio>Nenhuma aula no plano ainda.</Vazio>
   return (
     <ul className="space-y-3">
@@ -67,11 +90,22 @@ export function ListaPlano({ aulas, editar, excluir }: { aulas: AulaModelo[]; ed
               <Formulario key={`${a.numero}${a.titulo}${a.objetivo}${a.conteudo}${a.exercicio}${a.tarefa}`} acao={editar} className="grid gap-3 sm:grid-cols-4">
                 <input type="hidden" name="id" value={a.id} />
                 <CamposAulaPlano aula={a} />
+                {base && <Propagar />}
                 <button className="btn sm:col-span-4 sm:justify-self-start">Salvar</button>
               </Formulario>
             </Expansivel>
-            <Formulario acao={excluir} confirmar="Excluir esta aula do plano? Isso não pode ser desfeito.">
+            <Formulario
+              acao={excluir}
+              confirmar={base ? 'Excluir esta aula do plano base? Isso não pode ser desfeito.' : 'Excluir esta aula do plano? Isso não pode ser desfeito.'}
+              className="flex flex-wrap items-center gap-2"
+            >
               <input type="hidden" name="id" value={a.id} />
+              {base && (
+                <select name="propagar" defaultValue="novos" aria-label="Aplicar a" className="input !min-h-9 !w-auto !py-1 !text-sm">
+                  <option value="novos">Excluir só do modelo</option>
+                  <option value="todos">Excluir também dos alunos</option>
+                </select>
+              )}
               <button className="btn-perigo btn-pequeno">Excluir</button>
             </Formulario>
           </div>

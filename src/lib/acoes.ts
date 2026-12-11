@@ -65,14 +65,14 @@ type DadosDoVinculo = Pick<
 async function copiarModelo(db: Cliente, alunoId: string, vinculoId: string, cursoId: string) {
   const modelo = await db
     .from('curso_aulas')
-    .select('numero, titulo, objetivo, conteudo, exercicio, tarefa')
+    .select('id, numero, titulo, objetivo, conteudo, exercicio, tarefa')
     .eq('curso_id', cursoId)
     .order('numero')
   if (modelo.error) return falha(modelo.error)
   if (!modelo.data.length) return null
   const { error } = await db
     .from('plano_aulas')
-    .insert(modelo.data.map((aula) => ({ ...aula, aluno_id: alunoId, vinculo_id: vinculoId })))
+    .insert(modelo.data.map(({ id, ...aula }) => ({ ...aula, modelo_id: id, aluno_id: alunoId, vinculo_id: vinculoId })))
   return error ? falha(error) : null
 }
 
@@ -303,22 +303,47 @@ export async function excluirCurso(form: FormData) {
   })
 }
 
+// Plano base: "novos" mexe só no modelo; "todos" também nas cópias dos alunos que já receberam o plano
+// (sobrescreve o que foi editado naquela aula; alunos sem cópia do plano não ganham nada).
 export async function criarAulaModelo(form: FormData) {
-  return executar(s.aulaModeloSchema, form, (dados, db) =>
-    concluir(db.from('curso_aulas').insert(dados), 'Aula-modelo adicionada.'),
-  )
+  return executar(s.aulaModeloSchema, form, async ({ propagar, ...dados }, db) => {
+    const nova = await db.from('curso_aulas').insert(dados).select('id').single()
+    if (nova.error) return falha(nova.error)
+    if (propagar !== 'todos') return { ok: 'Aula-modelo adicionada (vale para novos alunos).' }
+
+    const { curso_id, ...aula } = dados
+    const vinculos = await db.from('vinculos').select('id, aluno_id, plano_aulas(count)').eq('curso_id', curso_id)
+    if (vinculos.error) return falha(vinculos.error)
+    const comPlano = (vinculos.data as unknown as { id: string; aluno_id: string; plano_aulas: { count: number }[] }[]).filter(
+      (v) => v.plano_aulas[0]?.count > 0,
+    )
+    if (comPlano.length) {
+      const { error } = await db
+        .from('plano_aulas')
+        .insert(comPlano.map((v) => ({ ...aula, modelo_id: nova.data.id, aluno_id: v.aluno_id, vinculo_id: v.id })))
+      if (error) return falha(error)
+    }
+    return { ok: `Aula-modelo adicionada e copiada para ${comPlano.length} aluno(s).` }
+  })
 }
 
 export async function editarAulaModelo(form: FormData) {
-  return executar(s.editarAulaDoPlanoSchema, form, ({ id, ...dados }, db) =>
-    concluir(db.from('curso_aulas').update(dados).eq('id', id), 'Aula-modelo atualizada.'),
-  )
+  return executar(s.editarAulaModeloSchema, form, async ({ id, propagar, ...dados }, db) => {
+    const r = await concluir(db.from('curso_aulas').update(dados).eq('id', id), 'Aula-modelo atualizada (vale para novos alunos).')
+    if (!r.ok || propagar !== 'todos') return r
+    const copias = await db.from('plano_aulas').update(dados).eq('modelo_id', id).select('id')
+    return copias.error ? falha(copias.error) : { ok: `Aula-modelo atualizada e ${copias.data.length} cópia(s) de alunos também.` }
+  })
 }
 
 export async function excluirAulaModelo(form: FormData) {
-  return executar(s.idSchema, form, ({ id }, db) =>
-    concluir(db.from('curso_aulas').delete().eq('id', id), 'Aula-modelo excluída.'),
-  )
+  return executar(s.excluirAulaModeloSchema, form, async ({ id, propagar }, db) => {
+    if (propagar === 'todos') {
+      const { error } = await db.from('plano_aulas').delete().eq('modelo_id', id)
+      if (error) return falha(error)
+    } // sem isso, as cópias dos alunos ficam, só perdem a ligação com o modelo
+    return concluir(db.from('curso_aulas').delete().eq('id', id), 'Aula-modelo excluída.')
+  })
 }
 
 export async function copiarPlano(form: FormData) {
